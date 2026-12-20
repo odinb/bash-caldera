@@ -71,18 +71,10 @@ Once done, the media should automatically unmount/eject; insert it into the Rasp
 
 ## Executing the installer
 
-Copy the script to the Pi and run it as root. Replace `<user>` and `<hostname>` with your values:
+Run the script directly from GitHub as root:
 
 ```bash
-scp install_Caldera_pi.sh <user>@<hostname>.local:/tmp/
-ssh <user>@<hostname>.local
-sudo bash /tmp/install_Caldera_pi.sh
-```
-
-If the script is hosted in a Git repository, you can also run it directly:
-
-```bash
-sudo bash <(wget -qO- https://raw.githubusercontent.com/<USER>/<REPO>/main/install_Caldera_pi.sh)
+sudo bash <(wget -qO- https://raw.githubusercontent.com/odinb/bash-caldera/main/install_Caldera_pi.sh)
 ```
 
 The script must run as root (`sudo`). It detects the normal login user via `SUDO_USER`.
