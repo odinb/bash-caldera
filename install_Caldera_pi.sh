@@ -22,6 +22,9 @@
 # Revision update: 2026-12-26 - Fix AirPlay shairport-sync version detection for
 #                                two-part versions (e.g. 5.9), preventing false
 #                                upgrade prompts; show AirPlay version in MOTD.
+#                                Recommend reboot after Caldera install/update/
+#                                preference change and after OS updates that
+#                                upgrade kernel/firmware/bootloader packages.
 
 usage() {
     cat <<'EOF'
@@ -69,6 +72,8 @@ AIRPLAY_SP_LATEST_URL="https://github.com/mikebrady/shairport-sync/releases/late
 AIRPLAY_NQ_LATEST_URL="https://github.com/mikebrady/nqptp/releases/latest"
 
 REBOOT_REQUIRED=false
+CALDERA_CHANGED=false
+OS_REBOOT_RECOMMENDED=false
 AUDIO_CONFIG_PERFORMED=false
 AIRPLAY_INSTALLED_BY_SCRIPT=false
 PLAYER_NAME=""
@@ -1036,6 +1041,48 @@ report_hardware_mixers() {
     return 0
 }
 
+# ============================================================
+# vim configuration
+echo ""
+echo "--== Installing and configuring vim ==--"
+echo -n "Do you want to install and set vim as default editor [y/N]: "
+read -r answer
+answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
+if [ "$answer" = "y" ]; then
+    ensure_pkg vim || true
+    if ! update-alternatives --get-selections 2>/dev/null | grep -q "editor.*vim.basic"; then
+        backup_once /etc/alternatives/editor
+        update-alternatives --set editor /usr/bin/vim.basic
+        echo "Set vim as default editor"
+    else
+        echo "vim is already set as default editor"
+    fi
+fi
+
+# ============================================================
+# IPv6 configuration
+echo ""
+echo "--== IPv6 configuration ==--"
+echo -n "Do you want to disable IPv6 [y/N]: "
+read -r answer
+answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
+if [ "$answer" = "y" ]; then
+    echo ""
+    echo "--== Disabling IPv6 ==--"
+    IPV6_CONF="/etc/sysctl.d/disable-ipv6.conf"
+    if [ ! -f "$IPV6_CONF" ]; then
+        cat > "$IPV6_CONF" <<'EOF'
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv6.conf.default.disable_ipv6 = 1
+net.ipv6.conf.lo.disable_ipv6 = 1
+EOF
+        sysctl -p "$IPV6_CONF" >/dev/null 2>&1 || true
+        echo "IPv6 disabled"
+    else
+        echo "IPv6 already disabled"
+    fi
+fi
+
 echo ""
 echo "--== Sound output configuration ==--"
 echo -n "Do you want to configure sound output (HiFiBerry, Allo/InnoMaker, JustBoom, Audiophonics, HDMI, or USB Audio Dongle)? [y/N]: "
@@ -1481,48 +1528,6 @@ if [ "$answer" = "y" ]; then
 fi
 
 # ============================================================
-# vim configuration
-echo ""
-echo "--== Installing and configuring vim ==--"
-echo -n "Do you want to install and set vim as default editor [y/N]: "
-read -r answer
-answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
-if [ "$answer" = "y" ]; then
-    ensure_pkg vim || true
-    if ! update-alternatives --get-selections 2>/dev/null | grep -q "editor.*vim.basic"; then
-        backup_once /etc/alternatives/editor
-        update-alternatives --set editor /usr/bin/vim.basic
-        echo "Set vim as default editor"
-    else
-        echo "vim is already set as default editor"
-    fi
-fi
-
-# ============================================================
-# IPv6 configuration
-echo ""
-echo "--== IPv6 configuration ==--"
-echo -n "Do you want to disable IPv6 [y/N]: "
-read -r answer
-answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
-if [ "$answer" = "y" ]; then
-    echo ""
-    echo "--== Disabling IPv6 ==--"
-    IPV6_CONF="/etc/sysctl.d/disable-ipv6.conf"
-    if [ ! -f "$IPV6_CONF" ]; then
-        cat > "$IPV6_CONF" <<'EOF'
-net.ipv6.conf.all.disable_ipv6 = 1
-net.ipv6.conf.default.disable_ipv6 = 1
-net.ipv6.conf.lo.disable_ipv6 = 1
-EOF
-        sysctl -p "$IPV6_CONF" >/dev/null 2>&1 || true
-        echo "IPv6 disabled"
-    else
-        echo "IPv6 already disabled"
-    fi
-fi
-
-# ============================================================
 # Caldera Music installation / update
 echo ""
 echo "--== Caldera Music Headless ==--"
@@ -1680,6 +1685,7 @@ if [ "$CALDERA_DO_INSTALL" = true ]; then
     fi
     INSTALLED_CALDERA_CHANNEL="$CHOSEN_CALDERA_CHANNEL"
     echo "Caldera ${INSTALLED_CALDERA_VERSION:-unknown} installed on channel $INSTALLED_CALDERA_CHANNEL"
+    CALDERA_CHANGED=true
 fi
 
 # Ensure user service file exists even when install was skipped.
@@ -1768,6 +1774,7 @@ if [ -x "$CALDERA_BIN" ]; then
             as_user "$CALDERA_BIN" --set "$change"
         done
         CALDERA_NEED_START=true
+        CALDERA_CHANGED=true
     fi
     if [ -n "$CHANGE_FUTURE_CHANNEL" ]; then
         INSTALLED_CALDERA_CHANNEL="$CHANGE_FUTURE_CHANNEL"
@@ -2115,10 +2122,17 @@ read -r answer
 answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
 if [ "$answer" = "y" ]; then
     echo "Performing OS update"
+    OS_PRE_KERNEL_PKGS=$(dpkg-query -W -f='${Package} ${Version}\n' 2>/dev/null \
+        | grep -E '^(linux-image|raspberrypi-kernel|raspberrypi-bootloader|raspberrypi-firmware)' || true)
     apt-get update --allow-releaseinfo-change || true
     apt-get upgrade -y
     apt-get full-upgrade -y
     apt-get autoremove --purge -y
+    OS_POST_KERNEL_PKGS=$(dpkg-query -W -f='${Package} ${Version}\n' 2>/dev/null \
+        | grep -E '^(linux-image|raspberrypi-kernel|raspberrypi-bootloader|raspberrypi-firmware)' || true)
+    if [ "$OS_PRE_KERNEL_PKGS" != "$OS_POST_KERNEL_PKGS" ] || [ -f /var/run/reboot-required ]; then
+        OS_REBOOT_RECOMMENDED=true
+    fi
     echo "OS update completed"
 fi
 
@@ -2202,6 +2216,20 @@ elif [ "$AUDIO_CONFIG_PERFORMED" = true ]; then
     echo "        aplay -l"
     echo "        $CALDERA_BIN --list-devices"
     echo ""
+fi
+if [ "$REBOOT_REQUIRED" != true ] && [ "$AUDIO_CONFIG_PERFORMED" != true ]; then
+    if [ "$CALDERA_CHANGED" = true ] || [ "$OS_REBOOT_RECOMMENDED" = true ]; then
+        echo "      A reboot is recommended:"
+        if [ "$CALDERA_CHANGED" = true ]; then
+            echo "        - Caldera was installed/updated/changed in this run; a reboot"
+            echo "          ensures Caldera starts fresh and re-reads its library."
+        fi
+        if [ "$OS_REBOOT_RECOMMENDED" = true ]; then
+            echo "        - Kernel/firmware/system updates were installed; a reboot activates them."
+        fi
+        echo "        sudo reboot"
+        echo ""
+    fi
 fi
 if [ "$REBOOT_REQUIRED" != true ] && [ "$AUDIO_CONFIG_PERFORMED" != true ]; then
     echo "      If using a HAT, verify the device appears after reboot:"
