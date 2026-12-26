@@ -19,6 +19,9 @@
 #                                Stable/beta channel handling + update prompts.
 #                                Updated HAT overlays, bit-perfect defaults.
 #                                Optional AirPlay 2 via source-built nqptp/shairport-sync.
+# Revision update: 2026-12-26 - Fix AirPlay shairport-sync version detection for
+#                                two-part versions (e.g. 5.9), preventing false
+#                                upgrade prompts; show AirPlay version in MOTD.
 
 usage() {
     cat <<'EOF'
@@ -1813,7 +1816,7 @@ fi
 get_bin_version() {
     local bin="$1"
     [ -x "$bin" ] || return 1
-    "$bin" -V 2>&1 | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1
+    "$bin" -V 2>&1 | head -1 | grep -oE '[0-9]+(\.[0-9]+)+' | head -1
 }
 
 install_airplay_build_deps() {
@@ -2082,6 +2085,13 @@ echo " OS       : Raspberry Pi OS (${VERSION_CODENAME:-unknown})"
 if [ -f "__CALDERA_WEB_INDEX__" ]; then
     echo " Web UI   : http://$(hostname -s 2>/dev/null || hostname):32500/"
 fi
+for airplay_bin in /usr/local/bin/shairport-sync /usr/bin/shairport-sync; do
+    if [ -x "$airplay_bin" ]; then
+        airplay_version=$("$airplay_bin" -V 2>&1 | head -1 | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)
+        echo " AirPlay  : ${airplay_version:-unknown}"
+        break
+    fi
+done
 echo ""
 EOF
 sed -i "s|__CALDERA_VERSION_FILE__|$USER_HOME/caldera-music/VERSION|g; s|__CALDERA_WEB_INDEX__|$CALDERA_HOME/share/plexamp-web/index.html|g" "$TMP_MOTD"
