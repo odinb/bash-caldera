@@ -72,6 +72,7 @@ AIRPLAY_SP_LATEST_URL="https://github.com/mikebrady/shairport-sync/releases/late
 AIRPLAY_NQ_LATEST_URL="https://github.com/mikebrady/nqptp/releases/latest"
 
 REBOOT_REQUIRED=false
+HOST=$(hostname 2>/dev/null || hostname -s)
 CALDERA_CHANGED=false
 OS_REBOOT_RECOMMENDED=false
 AUDIO_CONFIG_PERFORMED=false
@@ -335,47 +336,6 @@ uname -a
 lsb_release -a 2>/dev/null || cat /etc/os-release
 
 # ============================================================
-# Hostname
-echo ""
-echo "--== Verifying current hostname ==--"
-OLD_HOSTNAME=$(hostname)
-HOST="$OLD_HOSTNAME"
-echo "Current hostname: $OLD_HOSTNAME"
-echo -n "Do you want to change hostname [y/N]: "
-read -r answer
-answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
-if [ "$answer" = "y" ]; then
-    read -e -p "Hostname for your Raspberry Pi (default: $HOST): " -i "$HOST" NEW_HOST
-    NEW_HOST=$(echo "$NEW_HOST" | tr -d ' ')
-    if [ -n "$NEW_HOST" ] && [ "$NEW_HOST" != "$OLD_HOSTNAME" ]; then
-        backup_once /etc/hostname
-        backup_once /etc/hosts
-        if command -v hostnamectl >/dev/null 2>&1; then
-            hostnamectl set-hostname "$NEW_HOST"
-        else
-            echo "$NEW_HOST" > /etc/hostname
-        fi
-        OLD_ESC=$(printf '%s' "$OLD_HOSTNAME" | sed 's/[.[\*^$()+?{|]/\\&/g')
-        NEW_ESC=$(printf '%s' "$NEW_HOST" | sed 's/[&/\]/\\&/g')
-        sed -i "s/$OLD_ESC/$NEW_ESC/g" /etc/hosts
-        if ! grep -qE "[[:space:]]$NEW_ESC([[:space:]]|$)" /etc/hosts; then
-            echo "127.0.1.1 $NEW_HOST" >> /etc/hosts
-        fi
-        HOST="$NEW_HOST"
-        REBOOT_REQUIRED=true
-        echo "Hostname set to $HOST"
-        echo " "
-        echo "!!!!!!!!!!          !!!!!!!!!!"
-        echo "Please reboot after this script to fully apply the new hostname."
-        echo "!!!!!!!!!!          !!!!!!!!!!"
-    else
-        echo "Hostname unchanged: $OLD_HOSTNAME"
-    fi
-else
-    echo "Keeping current hostname: $OLD_HOSTNAME"
-fi
-
-# ============================================================
 # User handling
 echo ""
 echo "--== Verifying current username ==--"
@@ -460,6 +420,56 @@ else
         rm -f "$TMP_SUDOERS"
         echo "Added NOPASSWD rule in $SUDOERS_DROPIN"
     fi
+fi
+
+# ============================================================
+# Configure OS Settings
+echo ""
+echo "--== Configure OS Settings ==--"
+echo -n "Do you want to configure OS settings (hostname, timezone, OS/hardware info, Wi-Fi, IPv6)? [y/N]: "
+read -r answer
+answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
+if [ "$answer" = "y" ]; then
+
+# ============================================================
+# Hostname
+echo ""
+echo "--== Verifying current hostname ==--"
+OLD_HOSTNAME=$(hostname)
+HOST="$OLD_HOSTNAME"
+echo "Current hostname: $OLD_HOSTNAME"
+echo -n "Do you want to change hostname [y/N]: "
+read -r answer
+answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
+if [ "$answer" = "y" ]; then
+    read -e -p "Hostname for your Raspberry Pi (default: $HOST): " -i "$HOST" NEW_HOST
+    NEW_HOST=$(echo "$NEW_HOST" | tr -d ' ')
+    if [ -n "$NEW_HOST" ] && [ "$NEW_HOST" != "$OLD_HOSTNAME" ]; then
+        backup_once /etc/hostname
+        backup_once /etc/hosts
+        if command -v hostnamectl >/dev/null 2>&1; then
+            hostnamectl set-hostname "$NEW_HOST"
+        else
+            echo "$NEW_HOST" > /etc/hostname
+        fi
+        OLD_ESC=$(printf '%s' "$OLD_HOSTNAME" | sed 's/[.[\*^$()+?{|]/\\&/g')
+        NEW_ESC=$(printf '%s' "$NEW_HOST" | sed 's/[&/\]/\\&/g')
+        sed -i "s/$OLD_ESC/$NEW_ESC/g" /etc/hosts
+        if ! grep -qE "[[:space:]]$NEW_ESC([[:space:]]|$)" /etc/hosts; then
+            echo "127.0.1.1 $NEW_HOST" >> /etc/hosts
+        fi
+        HOST="$NEW_HOST"
+        REBOOT_REQUIRED=true
+        echo "Hostname set to $HOST"
+        echo " "
+        echo "!!!!!!!!!!          !!!!!!!!!!"
+        echo "Please reboot after this script to fully apply the new hostname."
+        echo "!!!!!!!!!!          !!!!!!!!!!"
+    else
+        echo "Hostname unchanged: $OLD_HOSTNAME"
+    fi
+else
+    echo "Keeping current hostname: $OLD_HOSTNAME"
 fi
 
 # ============================================================
@@ -679,6 +689,35 @@ if [ "$answer" = "y" ]; then
     else
         echo "Invalid country code '$NEW_CC', keeping current: $CURRENT_CC"
     fi
+fi
+
+# ============================================================
+# IPv6 configuration
+echo ""
+echo "--== IPv6 configuration ==--"
+echo -n "Do you want to disable IPv6 [y/N]: "
+read -r answer
+answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
+if [ "$answer" = "y" ]; then
+    echo ""
+    echo "--== Disabling IPv6 ==--"
+    IPV6_CONF="/etc/sysctl.d/disable-ipv6.conf"
+    if [ ! -f "$IPV6_CONF" ]; then
+        cat > "$IPV6_CONF" <<'EOF'
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv6.conf.default.disable_ipv6 = 1
+net.ipv6.conf.lo.disable_ipv6 = 1
+EOF
+        sysctl -p "$IPV6_CONF" >/dev/null 2>&1 || true
+        echo "IPv6 disabled"
+    else
+        echo "IPv6 already disabled"
+    fi
+fi
+
+
+else
+    echo "Skipping OS settings"
 fi
 
 # ============================================================
@@ -1056,30 +1095,6 @@ if [ "$answer" = "y" ]; then
         echo "Set vim as default editor"
     else
         echo "vim is already set as default editor"
-    fi
-fi
-
-# ============================================================
-# IPv6 configuration
-echo ""
-echo "--== IPv6 configuration ==--"
-echo -n "Do you want to disable IPv6 [y/N]: "
-read -r answer
-answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
-if [ "$answer" = "y" ]; then
-    echo ""
-    echo "--== Disabling IPv6 ==--"
-    IPV6_CONF="/etc/sysctl.d/disable-ipv6.conf"
-    if [ ! -f "$IPV6_CONF" ]; then
-        cat > "$IPV6_CONF" <<'EOF'
-net.ipv6.conf.all.disable_ipv6 = 1
-net.ipv6.conf.default.disable_ipv6 = 1
-net.ipv6.conf.lo.disable_ipv6 = 1
-EOF
-        sysctl -p "$IPV6_CONF" >/dev/null 2>&1 || true
-        echo "IPv6 disabled"
-    else
-        echo "IPv6 already disabled"
     fi
 fi
 
@@ -1567,6 +1582,7 @@ fi
 CHOSEN_CALDERA_CHANNEL=""
 CALDERA_DO_INSTALL=false
 CHANGE_FUTURE_CHANNEL=""
+PINNED_CALDERA_VERSION=""
 
 if [ "$CALDERA_INSTALLED" = true ]; then
     echo ""
@@ -1612,6 +1628,7 @@ if [ "$CALDERA_INSTALLED" = true ]; then
         echo "  3) Keep current installation; set future channel to beta (no install/update/downgrade)"
         echo "  4) Install/update stable ${LATEST_STABLE:-unknown} now (channel -> stable)${STABLE_DOWNGRADE_NOTE}"
         echo "  5) Install/update beta ${TARGET_BETA:-unknown} now (channel -> beta)${BETA_DOWNGRADE_NOTE}"
+        echo "  6) Install a particular Caldera version (future channel stays $INSTALLED_CALDERA_CHANNEL)"
         read -r -p "Selection [1]: " action
         action=${action:-1}
         case "$action" in
@@ -1620,11 +1637,24 @@ if [ "$CALDERA_INSTALLED" = true ]; then
             3) CHOSEN_CALDERA_CHANNEL=""; CHANGE_FUTURE_CHANNEL="beta"; echo "Only future update channel will be set to beta." ;;
             4) CHOSEN_CALDERA_CHANNEL="stable" ;;
             5) CHOSEN_CALDERA_CHANNEL="beta" ;;
+            6)
+                read -r -p "Version to install (e.g. 1.2.1 or 1.2.0-beta.35): " PINNED_CALDERA_VERSION
+                PINNED_CALDERA_VERSION=$(printf '%s' "$PINNED_CALDERA_VERSION" | tr -d '[:space:]')
+                PINNED_CALDERA_VERSION="${PINNED_CALDERA_VERSION#v}"
+                if [ -n "$PINNED_CALDERA_VERSION" ]; then
+                    CHOSEN_CALDERA_CHANNEL="$INSTALLED_CALDERA_CHANNEL"
+                    echo "Will install Caldera $PINNED_CALDERA_VERSION; future channel remains $CHOSEN_CALDERA_CHANNEL."
+                else
+                    echo "No version entered; keeping current Caldera installation."
+                fi
+                ;;
             *) echo "Invalid selection; keeping current Caldera installation and future channel."; CHOSEN_CALDERA_CHANNEL=""; CHANGE_FUTURE_CHANNEL="" ;;
         esac
     fi
 
-    if [ -n "$CHOSEN_CALDERA_CHANNEL" ]; then
+    if [ -n "$PINNED_CALDERA_VERSION" ]; then
+        CALDERA_DO_INSTALL=true
+    elif [ -n "$CHOSEN_CALDERA_CHANNEL" ]; then
         if [ "$CHOSEN_CALDERA_CHANNEL" = "beta" ]; then
             TARGET_VERSION="$TARGET_BETA"
         else
@@ -1659,7 +1689,9 @@ fi
 
 if [ "$CALDERA_DO_INSTALL" = true ]; then
     TARGET_DISPLAY="unknown"
-    if [ "$CHOSEN_CALDERA_CHANNEL" = "beta" ]; then
+    if [ -n "$PINNED_CALDERA_VERSION" ]; then
+        TARGET_DISPLAY="${PINNED_CALDERA_VERSION} (pinned)"
+    elif [ "$CHOSEN_CALDERA_CHANNEL" = "beta" ]; then
         TARGET_DISPLAY="$TARGET_BETA"
     else
         TARGET_DISPLAY="$LATEST_STABLE"
@@ -1674,7 +1706,11 @@ if [ "$CALDERA_DO_INSTALL" = true ]; then
         exit 1
     fi
     chmod 644 "$TMP_CALDERA_INSTALL"
-    if ! as_user bash "$TMP_CALDERA_INSTALL" "--${CHOSEN_CALDERA_CHANNEL}"; then
+    CALDERA_INSTALL_ARGS=("--${CHOSEN_CALDERA_CHANNEL}")
+    if [ -n "$PINNED_CALDERA_VERSION" ]; then
+        CALDERA_INSTALL_ARGS+=("--version" "$PINNED_CALDERA_VERSION")
+    fi
+    if ! as_user bash "$TMP_CALDERA_INSTALL" "${CALDERA_INSTALL_ARGS[@]}"; then
         echo "ERROR: Caldera installer failed."
         rm -f "$TMP_CALDERA_INSTALL"
         exit 1

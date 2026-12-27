@@ -269,9 +269,10 @@ Choose an action:
   3) Keep current installation; set future channel to beta
   4) Install/update stable <version> now (channel -> stable)
   5) Install/update beta <version> now (channel -> beta)
+  6) Install a particular Caldera version (future channel stays current)
 ```
 
-Options 2 and 3 only change `update.channel`; they do not reinstall or downgrade the current build. Option 4/5 install now and are marked `[DOWNGRADE]` if the target is older than the installed build. To switch channels immediately, pass `--stable` or `--beta` or choose options 4/5.
+Options 2 and 3 only change `update.channel`; they do not reinstall or downgrade the current build. Option 4/5 install now and are marked `[DOWNGRADE]` if the target is older than the installed build. Option 6 prompts for a specific version (e.g. `1.2.1` or `1.2.0-beta.35`) and passes `--version` to the official Caldera installer while keeping the current future channel. To switch channels immediately, pass `--stable` or `--beta` or choose options 4/5.
 
 ---
 
