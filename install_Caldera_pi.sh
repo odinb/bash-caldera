@@ -426,7 +426,7 @@ fi
 # Configure OS Settings
 echo ""
 echo "--== Configure OS Settings ==--"
-echo -n "Do you want to configure OS settings (hostname, timezone, OS/hardware info, Wi-Fi, IPv6)? [y/N]: "
+echo -n "Do you want to configure OS settings (hostname, timezone, OS/hardware info, Wi-Fi, IPv6, vim)? [y/N]: "
 read -r answer
 answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
 if [ "$answer" = "y" ]; then
@@ -715,6 +715,23 @@ EOF
     fi
 fi
 
+# ============================================================
+# vim configuration
+echo ""
+echo "--== Installing and configuring vim ==--"
+echo -n "Do you want to install and set vim as default editor [y/N]: "
+read -r answer
+answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
+if [ "$answer" = "y" ]; then
+    ensure_pkg vim || true
+    if ! update-alternatives --get-selections 2>/dev/null | grep -q "editor.*vim.basic"; then
+        backup_once /etc/alternatives/editor
+        update-alternatives --set editor /usr/bin/vim.basic
+        echo "Set vim as default editor"
+    else
+        echo "vim is already set as default editor"
+    fi
+fi
 
 else
     echo "Skipping OS settings"
@@ -1079,24 +1096,6 @@ report_hardware_mixers() {
     fi
     return 0
 }
-
-# ============================================================
-# vim configuration
-echo ""
-echo "--== Installing and configuring vim ==--"
-echo -n "Do you want to install and set vim as default editor [y/N]: "
-read -r answer
-answer=$(echo "$answer" | tr '[:upper:]' '[:lower:]')
-if [ "$answer" = "y" ]; then
-    ensure_pkg vim || true
-    if ! update-alternatives --get-selections 2>/dev/null | grep -q "editor.*vim.basic"; then
-        backup_once /etc/alternatives/editor
-        update-alternatives --set editor /usr/bin/vim.basic
-        echo "Set vim as default editor"
-    else
-        echo "vim is already set as default editor"
-    fi
-fi
 
 echo ""
 echo "--== Sound output configuration ==--"
