@@ -25,6 +25,10 @@
 #                                Recommend reboot after Caldera install/update/
 #                                preference change and after OS updates that
 #                                upgrade kernel/firmware/bootloader packages.
+# Revision update: 2026-12-27 - OS settings umbrella; specific Caldera version option (--version);
+#                                expanded HAT menus/detection, USB/mixer checks; shared player
+#                                name; caldera-music PATH wrapper; beta bit-perfect/Web UI info;
+#                                misc AirPlay/group/output fixes.
 
 usage() {
     cat <<'EOF'
